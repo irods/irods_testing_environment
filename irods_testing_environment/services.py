@@ -140,7 +140,14 @@ def clone_repository_to_container(container,
 
 
 def upgrade_irods_packages(
-    ctx, zone_count, package_directory=None, package_version=None, zone_name='tempZone', consumer_count=0
+    ctx,
+    zone_count,
+    package_directory=None,
+    package_version=None,
+    zone_name='tempZone',
+    consumer_count=0,
+    use_setup_irods_script=False,
+    is_unattended_install=False,
 ):
     """
     Upgrade existing iRODS packages on the specified, identically-named iRODS Zones.
@@ -154,6 +161,8 @@ def upgrade_irods_packages(
         package_version: version tag for official iRODS packages to download and install
         zone_name: the Zone name shared by all the iRODS Zones
         consumer_count: number of iRODS Catalog Service Consumers to create and set up for each Zone
+        use_setup_irods_script: use scripts/setup_irods.py to perform upgrade
+        is_unattended_install: indicates whether the server was initially setup via the unattended install code path
     """
     install.make_installer(ctx.platform_name()).install_irods_packages(
         ctx,
@@ -166,4 +175,4 @@ def upgrade_irods_packages(
     # This should generate a list of identical zone infos
     zone_info_list = irods_setup.get_info_for_zones(ctx, zone_names, consumer_count)
 
-    irods_setup.upgrade_irods_zones(ctx, zone_info_list)
+    irods_setup.upgrade_irods_zones(ctx, zone_info_list, use_setup_irods_script, is_unattended_install)
