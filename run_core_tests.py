@@ -46,6 +46,15 @@ if __name__ == "__main__":
     )
 
     parser.add_argument(
+        '--use-setup-script-for-upgrade',
+        dest='use_setup_irods_script',
+        action='store_true',
+        help=textwrap.dedent('''\
+                            Use setup_irods.py to perform the server upgrade. If neither --upgrade-package-directory \
+                            or --upgrade-package-version are specified, this option is ignored.'''),
+    )
+
+    parser.add_argument(
         '--skip-objectid-sequence-bump',
         dest='increase_objectid_sequence',
         action='store_false',
@@ -136,6 +145,8 @@ if __name__ == "__main__":
                 package_directory=args.upgrade_package_directory,
                 package_version=args.upgrade_package_version,
                 consumer_count=consumer_count,
+                use_setup_irods_script=args.use_setup_irods_script,
+                is_unattended_install=args.do_unattended_install,
             )
             # Log the new SHA and version after upgrade.
             logging.error("iRODS packages upgraded")  # noqa: LOG015

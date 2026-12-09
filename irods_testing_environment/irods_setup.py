@@ -1378,7 +1378,13 @@ def get_info_for_zones(ctx, zone_names, consumer_service_instances_per_zone=0):
     return zone_info_list
 
 
-def upgrade_irods_zone(ctx, provider_service_instance=1, consumer_service_instances=None):
+def upgrade_irods_zone(
+    ctx,
+    provider_service_instance=1,
+    consumer_service_instances=None,
+    use_setup_irods_script=False,
+    is_unattended_install=False,
+):
     """
     Run the iRODS upgrade script in the Zone indicated by the catalog service provider instance.
 
@@ -1389,6 +1395,8 @@ def upgrade_irods_zone(ctx, provider_service_instance=1, consumer_service_instan
                                     (if None is provided, all running iRODS Catalog Service Consumer service instances
                                     are determined to be part of this Zone, per the irods_setup interfaces. list()
                                     indicates that no iRODS Catalog Service Consumers are in this zone.
+        use_setup_irods_script: use scripts/setup_irods.py to perform upgrade
+        is_unattended_install: indicates whether the server was initially setup via the unattended install code path
 
     Raises:
         RuntimeError: if an error occurs while running the upgrade script on any container in the Zone
@@ -1397,11 +1405,23 @@ def upgrade_irods_zone(ctx, provider_service_instance=1, consumer_service_instan
     def upgrade_irods(container):
         # iRODS 5 introduced the upgrade script concept. Skip for anything before then.
         if irods_config.server_version_is_irods_5(container):
-            ec = execute.execute_command(
-                container, 'python3 scripts/upgrade_irods.py', user='irods', workdir=context.irods_home()
-            )
-            if ec != 0:
-                raise RuntimeError(f'[{container.name}]: failed to run upgrade script')
+            if use_setup_irods_script:
+                from . import container_info
+
+                path_to_setup_script = os.path.join(context.irods_home(), 'scripts', 'setup_irods.py')  # noqa: PTH118
+                if is_unattended_install:
+                    run_setup_script = f'bash -c \'{container_info.python(container)} {path_to_setup_script} --json_configuration_file /input\''  # noqa: E501
+                else:
+                    run_setup_script = f'bash -c \'{container_info.python(container)} {path_to_setup_script} < /input\''
+                ec = execute.execute_command(container, run_setup_script)
+                if ec != 0:
+                    raise RuntimeError(f'failed to set up iRODS server [{container.name}]')
+            else:
+                ec = execute.execute_command(
+                    container, 'python3 scripts/upgrade_irods.py -v', user='irods', workdir=context.irods_home()
+                )
+                if ec != 0:
+                    raise RuntimeError(f'[{container.name}]: failed to run upgrade script')
 
         if restart_irods(container) != 0:
             raise RuntimeError(f'[{container.name}]: failed to start iRODS server after upgrade')
@@ -1465,13 +1485,15 @@ def upgrade_irods_zone(ctx, provider_service_instance=1, consumer_service_instan
         raise RuntimeError(f'failed to upgrade packages one or more catalog service consumers, ec=[{rc}]')
 
 
-def upgrade_irods_zones(ctx, zone_info_list):
+def upgrade_irods_zones(ctx, zone_info_list, use_setup_irods_script=False, is_unattended_install=False):
     """
     Run the iRODS upgrade script in specified Zones.
 
     Args:
         ctx: context object which contains information about the Docker environment
         zone_info_list: list of iRODS Zone information for the Zones on which packages should be upgraded
+        use_setup_irods_script: use scripts/setup_irods.py to perform upgrade
+        is_unattended_install: indicates whether the server was initially setup via the unattended install code path
 
     Raises:
         RuntimeError: if an error occurs while upgrading the iRODS packages on any container
@@ -1485,6 +1507,8 @@ def upgrade_irods_zones(ctx, zone_info_list):
                 ctx,
                 provider_service_instance=z.provider_service_instance,
                 consumer_service_instances=z.consumer_service_instances,
+                use_setup_irods_script=use_setup_irods_script,
+                is_unattended_install=is_unattended_install,
             ): z
             for z in zone_info_list
         }
